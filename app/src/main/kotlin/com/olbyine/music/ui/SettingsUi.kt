@@ -2057,27 +2057,44 @@ private fun selectIcon(context: android.content.Context, alias: String) {
 }
 
 private fun pinCustomShortcut(context: android.content.Context, uri: android.net.Uri): String {
-    val shortcuts = context.getSystemService(ShortcutManager::class.java) ?: return "这个桌面不支持添加快捷方式"
-    if (!shortcuts.isRequestPinShortcutSupported) return "这个桌面不支持添加快捷方式"
+    val shortcuts = context.getSystemService(ShortcutManager::class.java)
+        ?: return "无法获取系统快捷方式服务"
     return runCatching {
+        if (!shortcuts.isRequestPinShortcutSupported) {
+            return@runCatching "当前桌面启动器不支持应用内添加快捷方式，请尝试长按应用图标或更换桌面启动器"
+        }
         val source = android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
-        val decoded = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-            val longest = maxOf(info.size.width, info.size.height).coerceAtLeast(1)
+        val decoded = android.graphics.ImageDecoder.decodeBitmap(source) { decoder, imageInfo, _ ->
+            val longest = maxOf(imageInfo.size.width, imageInfo.size.height).coerceAtLeast(1)
             val scale = (864f / longest).coerceAtMost(1f)
-            decoder.setTargetSize((info.size.width * scale).roundToInt().coerceAtLeast(1), (info.size.height * scale).roundToInt().coerceAtLeast(1))
+            decoder.setTargetSize(
+                (imageInfo.size.width * scale).roundToInt().coerceAtLeast(1),
+                (imageInfo.size.height * scale).roundToInt().coerceAtLeast(1),
+            )
             decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
         }
         val side = minOf(decoded.width, decoded.height)
-        val square = android.graphics.Bitmap.createBitmap(decoded, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side)
+        val square = android.graphics.Bitmap.createBitmap(
+            decoded, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side,
+        )
         val icon = android.graphics.Bitmap.createScaledBitmap(square, 432, 432, true)
-        val info = ShortcutInfo.Builder(context, "olbyine-custom-${System.currentTimeMillis()}")
+        val shortcut = ShortcutInfo.Builder(context, "olbyine-custom-${System.currentTimeMillis()}")
             .setShortLabel("Olbyine")
             .setIcon(PlatformIcon.createWithAdaptiveBitmap(icon))
-            .setIntent(Intent(Intent.ACTION_MAIN, null, context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            .setIntent(
+                Intent(Intent.ACTION_MAIN, null, context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            )
             .build()
-        shortcuts.requestPinShortcut(info, null)
-        "已请求添加到桌面，请在弹出的确认框里点「添加」"
-    }.getOrElse { "图片无法使用：${it.message ?: "读取失败"}" }
+        val accepted = shortcuts.requestPinShortcut(shortcut, null)
+        if (accepted) {
+            "系统已接收添加请求。请留意桌面弹出的确认提示；是否最终添加由桌面决定。"
+        } else {
+            "桌面启动器拒绝了添加请求，没有创建快捷方式。请检查桌面权限，或尝试长按应用图标添加。"
+        }
+    }.getOrElse { error ->
+        "添加失败：${error.message ?: error.javaClass.simpleName}"
+    }
 }
 
 @Composable
