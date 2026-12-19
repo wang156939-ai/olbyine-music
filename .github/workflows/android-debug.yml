@@ -33,7 +33,7 @@ jobs:
             echo "sdkmanager was not found under $ANDROID_HOME/cmdline-tools" >&2
             exit 1
           fi
-          yes | "$SDKMANAGER" --licenses >/dev/null
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-37" "build-tools;37.0.0" "ndk;26.3.11579264" "cmake;3.22.1"
 
       - name: Build debug APK
