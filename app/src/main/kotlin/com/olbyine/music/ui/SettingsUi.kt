@@ -1986,8 +1986,17 @@ private fun AppIconPicker() {
     var current by remember { mutableStateOf(currentIcon(context)) }
     var pinMessage by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch {
-            pinMessage = withContext(Dispatchers.IO) { pinCustomShortcut(context, uri) }
+        if (uri == null) {
+            pinMessage = "没有收到图片选择结果，请重新选择图片"
+        } else {
+            pinMessage = "已选中图片，正在处理……"
+            scope.launch {
+                pinMessage = runCatching {
+                    withContext(Dispatchers.IO) { pinCustomShortcut(context, uri) }
+                }.getOrElse { error ->
+                    "处理图片失败：${error.message ?: error.javaClass.simpleName}"
+                }
+            }
         }
     }
     Column(Modifier.fillMaxWidth().padding(14.dp)) {
@@ -2030,7 +2039,12 @@ private fun AppIconPicker() {
         )
         Spacer(Modifier.height(10.dp))
         PillButton("用自己的图片做桌面图标", {
-            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            pinMessage = "正在打开系统图片选择器……"
+            runCatching {
+                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }.onFailure { error ->
+                pinMessage = "无法打开图片选择器：${error.message ?: error.javaClass.simpleName}"
+            }
         }, icon = Icons.Rounded.Apps, style = PillStyle.TONAL, height = 38.dp)
         pinMessage?.let {
             Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
